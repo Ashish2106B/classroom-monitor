@@ -7,6 +7,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const bcryptRounds = 12
 const bcryptMaximumBytes = 72
+const dummyPasswordHash = bcrypt.hashSync('classroom-monitor-invalid-user', bcryptRounds)
 
 function requestError(status, message) {
   const error = new Error(message)
@@ -108,4 +109,61 @@ async function registerUser(req, res, next) {
   }
 }
 
-module.exports = { registerUser }
+async function loginUser(req, res, next) {
+  try {
+    const body = req.body
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw requestError(400, 'A JSON object is required')
+    }
+
+    const { email, password } = body
+
+    if (typeof email !== 'string' || !emailPattern.test(email.trim())) {
+      throw requestError(400, 'A valid email address is required')
+    }
+
+    if (typeof password !== 'string' || password.length === 0) {
+      throw requestError(400, 'Password is required')
+    }
+
+    if (Buffer.byteLength(password, 'utf8') > bcryptMaximumBytes) {
+      throw requestError(400, 'Password must not exceed 72 UTF-8 bytes')
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        institutionId: true,
+        passwordHash: true,
+      },
+    })
+
+    const passwordHash = user ? user.passwordHash : dummyPasswordHash
+    const passwordMatches = await bcrypt.compare(password, passwordHash)
+
+    if (!user || !passwordMatches) {
+      throw requestError(401, 'Invalid email or password')
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      data: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+        institutionId: user.institutionId,
+      },
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+module.exports = { registerUser, loginUser }

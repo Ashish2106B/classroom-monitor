@@ -13,7 +13,7 @@ const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173,ht
   .filter(Boolean)
 
 app.use(cors({ origin: allowedOrigins }))
-app.use(express.json())
+app.use(express.json({ limit: '10kb' }))
 app.use('/api', healthRoutes)
 app.use('/api', apiRoutes)
 app.use('/api/auth', authRoutes)
