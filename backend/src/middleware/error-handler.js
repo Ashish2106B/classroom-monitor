@@ -14,6 +14,8 @@ function errorHandler(error, req, res, next) {
     message = 'Route not found'
   } else if (statusCode >= 500) {
     message = 'Internal server error'
+  } else if (error.publicMessage) {
+    message = error.publicMessage
   }
 
   const response = {
