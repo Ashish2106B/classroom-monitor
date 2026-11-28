@@ -30,16 +30,24 @@ enum TrainingSessionStatus {
   CANCELLED
 }
 
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
-  id            String       @id @default(uuid()) @db.Uuid
-  fullName      String
-  email         String       @unique
-  passwordHash  String
-  role          UserRole
-  institutionId String?      @db.Uuid
-  institution   Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id             String       @id @default(uuid()) @db.Uuid
+  fullName       String
+  email          String       @unique
+  passwordHash   String
+  role           UserRole
+  institutionId  String?      @db.Uuid
+  institution    Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  uploadedImages Image[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([institutionId])
   @@index([role])
@@ -89,10 +97,46 @@ model TrainingSession {
   status      TrainingSessionStatus @default(SCHEDULED)
   classroomId String                @db.Uuid
   classroom   Classroom             @relation(fields: [classroomId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  images      Image[]
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
 
   @@index([classroomId, startTime])
   @@index([startTime])
+  @@index([status])
+}
+
+model Image {
+  id            String          @id @default(uuid()) @db.Uuid
+  originalName  String
+  storedName    String          @unique
+  filePath      String
+  mimeType      String
+  fileSizeBytes Int
+  uploadedAt    DateTime        @default(now())
+  sessionId     String          @db.Uuid
+  session       TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  uploadedById  String?         @db.Uuid
+  uploadedBy    User?           @relation(fields: [uploadedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  analyses      Analysis[]
+
+  @@index([sessionId, uploadedAt])
+  @@index([uploadedById])
+}
+
+model Analysis {
+  id                String         @id @default(uuid()) @db.Uuid
+  status            AnalysisStatus @default(PENDING)
+  peopleCount       Int?
+  imageQualityScore Float?
+  results           Json?
+  summary           String?
+  errorMessage      String?
+  createdAt         DateTime       @default(now())
+  completedAt       DateTime?
+  imageId           String         @db.Uuid
+  image             Image          @relation(fields: [imageId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([imageId, createdAt])
   @@index([status])
 }
