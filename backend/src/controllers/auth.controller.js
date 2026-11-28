@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs')
 const prisma = require('../db')
 const { UserRole } = require('../generated/prisma-cjs/enums.cjs')
+const { createAccessToken } = require('../services/jwt')
 
 const validRoles = new Set(Object.values(UserRole))
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -150,9 +151,12 @@ async function loginUser(req, res, next) {
       throw requestError(401, 'Invalid email or password')
     }
 
+    const token = createAccessToken(user)
+
     return res.status(200).json({
       success: true,
       message: 'Login successful',
+      token,
       data: {
         id: user.id,
         fullName: user.fullName,
@@ -166,4 +170,31 @@ async function loginUser(req, res, next) {
   }
 }
 
-module.exports = { registerUser, loginUser }
+async function getCurrentUser(req, res, next) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        institutionId: true,
+      },
+    })
+
+    if (!user) {
+      throw requestError(401, 'Authentication required')
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Authenticated user retrieved',
+      data: user,
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+module.exports = { registerUser, loginUser, getCurrentUser }
