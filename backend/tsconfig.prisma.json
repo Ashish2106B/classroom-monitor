@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src/generated/prisma",
+    "outDir": "src/generated/prisma-cjs",
+    "skipLibCheck": true,
+    "strict": false
+  },
+  "include": ["src/generated/prisma/**/*.cts"]
+}
