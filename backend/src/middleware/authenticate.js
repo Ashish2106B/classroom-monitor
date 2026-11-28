@@ -1,8 +1,7 @@
 const jwt = require('jsonwebtoken')
-const { UserRole } = require('../generated/prisma-cjs/enums.cjs')
+const prisma = require('../db')
 const { getJwtSecret } = require('../services/jwt')
 
-const validRoles = new Set(Object.values(UserRole))
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function authenticationError() {
@@ -12,7 +11,7 @@ function authenticationError() {
   return error
 }
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const authorization = req.get('authorization')
   const match = typeof authorization === 'string'
     ? /^Bearer\s+(\S+)$/i.exec(authorization.trim())
@@ -29,28 +28,41 @@ function authenticate(req, res, next) {
     return next(error)
   }
 
+  let payload
   try {
-    const payload = jwt.verify(match[1], secret, { algorithms: ['HS256'] })
-    if (
-      !payload
-      || typeof payload !== 'object'
-      || typeof payload.userId !== 'string'
-      || !uuidPattern.test(payload.userId)
-      || !validRoles.has(payload.role)
-      || !(payload.institutionId === null || (typeof payload.institutionId === 'string' && uuidPattern.test(payload.institutionId)))
-      || typeof payload.exp !== 'number'
-    ) {
+    payload = jwt.verify(match[1], secret, { algorithms: ['HS256'] })
+  } catch (error) {
+    return next(authenticationError())
+  }
+
+  if (
+    !payload
+    || typeof payload !== 'object'
+    || typeof payload.userId !== 'string'
+    || !uuidPattern.test(payload.userId)
+    || typeof payload.exp !== 'number'
+  ) {
+    return next(authenticationError())
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: payload.userId },
+      select: { id: true, role: true, institutionId: true },
+    })
+
+    if (!user) {
       return next(authenticationError())
     }
 
     req.user = {
-      userId: payload.userId,
-      role: payload.role,
-      institutionId: payload.institutionId,
+      userId: user.id,
+      role: user.role,
+      institutionId: user.institutionId,
     }
     return next()
   } catch (error) {
-    return next(authenticationError())
+    return next(error)
   }
 }
 
