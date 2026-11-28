@@ -10,4 +10,17 @@ A monitoring system for analysing classroom images from skill-training sessions.
 - **AI service:** Python + FastAPI
 - **Computer vision:** YOLO + OpenCV
 
-This repository currently contains only the initial project scaffold. Application features have not been implemented.
+Application features have not been implemented yet.
+
+## Local development setup
+
+Install dependencies from each application directory:
+
+```bash
+cd frontend && npm install
+cd ../backend && npm install
+```
+
+Copy `.env.example` to `.env` at the repository root and `backend/.env.example` to `backend/.env`, then adjust the local values as needed. Keep real credentials in ignored `.env` files; the example files contain only safe placeholders.
+
+The frontend development server uses **port 5173** and the backend API uses **port 5050** by default.
