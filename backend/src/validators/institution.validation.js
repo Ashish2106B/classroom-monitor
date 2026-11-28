@@ -9,6 +9,9 @@ const createFields = new Set([
 const updateFields = new Set([
   'name', 'code', 'address', 'district', 'state', 'contactEmail', 'contactPhone',
 ])
+const managerUpdateFields = new Set([
+  'name', 'address', 'district', 'state', 'contactEmail', 'contactPhone',
+])
 
 function validationError(message) {
   const error = new Error(message)
@@ -128,6 +131,31 @@ function validateUpdateInstitution(body) {
   return data
 }
 
+function validateManagerUpdateInstitution(body) {
+  requireObject(body)
+  rejectUnknownFields(body, managerUpdateFields)
+
+  if (Object.keys(body).length === 0) {
+    throw validationError('At least one institution field is required')
+  }
+
+  const data = {}
+  if (Object.hasOwn(body, 'name')) data.name = requiredString(body, 'name')
+
+  for (const field of ['address', 'district', 'state']) {
+    const value = optionalText(body, field)
+    if (value !== undefined) data[field] = value
+  }
+
+  const contactEmail = optionalEmail(body, 'contactEmail')
+  if (contactEmail !== undefined) data.contactEmail = contactEmail
+
+  const contactPhone = optionalPhone(body, 'contactPhone')
+  if (contactPhone !== undefined) data.contactPhone = contactPhone
+
+  return data
+}
+
 function validateInstitutionId(id) {
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
   if (typeof id !== 'string' || !uuidPattern.test(id)) {
@@ -145,6 +173,7 @@ function validateStatusBody(body) {
 module.exports = {
   validateCreateInstitution,
   validateInstitutionId,
+  validateManagerUpdateInstitution,
   validateStatusBody,
   validateUpdateInstitution,
 }

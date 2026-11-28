@@ -2,9 +2,11 @@ const prisma = require('../db')
 const {
   validateCreateInstitution,
   validateInstitutionId,
+  validateManagerUpdateInstitution,
   validateStatusBody,
   validateUpdateInstitution,
 } = require('../validators/institution.validation')
+const { UserRole } = require('../generated/prisma-cjs/enums.cjs')
 
 const institutionSelect = {
   id: true,
@@ -153,10 +155,79 @@ async function updateInstitutionStatus(req, res, next) {
   }
 }
 
+async function getMyInstitution(req, res, next) {
+  try {
+    if (req.user.role === UserRole.ADMIN) {
+      throw publicError(403, 'Administrators do not have a personal institution')
+    }
+
+    const institutionId = req.user.institutionId
+    if (!institutionId) {
+      throw publicError(403, 'No institution is assigned to this user')
+    }
+
+    const institution = await prisma.institution.findUnique({
+      where: { id: institutionId },
+      select: institutionSelect,
+    })
+
+    if (!institution) {
+      throw publicError(404, 'Assigned institution not found')
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Assigned institution retrieved successfully',
+      data: institution,
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+async function updateMyInstitution(req, res, next) {
+  try {
+    if (req.user.role !== UserRole.INSTITUTION_MANAGER) {
+      throw publicError(403, 'Only institution managers can update their assigned institution')
+    }
+
+    const institutionId = req.user.institutionId
+    if (!institutionId) {
+      throw publicError(403, 'No institution is assigned to this user')
+    }
+
+    const data = validateManagerUpdateInstitution(req.body)
+    const existing = await prisma.institution.findUnique({
+      where: { id: institutionId },
+      select: { id: true },
+    })
+
+    if (!existing) {
+      throw publicError(404, 'Assigned institution not found')
+    }
+
+    const institution = await prisma.institution.update({
+      where: { id: institutionId },
+      data,
+      select: institutionSelect,
+    })
+
+    return res.status(200).json({
+      success: true,
+      message: 'Assigned institution updated successfully',
+      data: institution,
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
 module.exports = {
   createInstitution,
   getInstitution,
+  getMyInstitution,
   listInstitutions,
   updateInstitution,
   updateInstitutionStatus,
+  updateMyInstitution,
 }
