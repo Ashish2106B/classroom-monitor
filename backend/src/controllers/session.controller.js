@@ -1,5 +1,6 @@
 const prisma = require('../db')
 const { UserRole } = require('../generated/prisma-cjs/enums.cjs')
+const { getSessionAccessScope, lockSessionRow } = require('../services/session-access')
 const {
   validateCreateSession,
   validateSessionId,
@@ -28,14 +29,6 @@ function publicError(status, message) {
   return error
 }
 
-function accessScope(req) {
-  if (req.user.role !== UserRole.INSTITUTION_MANAGER) return {}
-  if (!req.user.institutionId) {
-    throw publicError(403, 'No institution is assigned to this user')
-  }
-  return { classroom: { institutionId: req.user.institutionId } }
-}
-
 async function findAllowedClassroom(classroomId, scope, client = prisma) {
   return client.classroom.findFirst({
     where: { id: classroomId, ...(scope.classroom ? { institutionId: scope.classroom.institutionId } : {}) },
@@ -43,14 +36,9 @@ async function findAllowedClassroom(classroomId, scope, client = prisma) {
   })
 }
 
-async function lockSessionRow(tx, id) {
-  // Keep concurrent classroom reassignment blocked until the authorization check and mutation commit.
-  await tx.$queryRaw`SELECT "id" FROM "TrainingSession" WHERE "id" = ${id}::uuid FOR UPDATE`
-}
-
 async function createSession(req, res, next) {
   try {
-    const scope = accessScope(req)
+    const scope = getSessionAccessScope(req.user)
     const data = validateCreateSession(req.body)
     const classroom = await findAllowedClassroom(data.classroomId, scope)
     if (!classroom) throw publicError(404, 'Classroom not found')
@@ -69,7 +57,7 @@ async function createSession(req, res, next) {
 
 async function listSessions(req, res, next) {
   try {
-    const scope = accessScope(req)
+    const scope = getSessionAccessScope(req.user)
     const sessions = await prisma.trainingSession.findMany({
       where: scope,
       select: sessionSelect,
@@ -87,7 +75,7 @@ async function listSessions(req, res, next) {
 
 async function getSession(req, res, next) {
   try {
-    const scope = accessScope(req)
+    const scope = getSessionAccessScope(req.user)
     const id = validateSessionId(req.params.id)
     const session = await prisma.trainingSession.findFirst({
       where: { id, ...scope },
@@ -106,7 +94,7 @@ async function getSession(req, res, next) {
 
 async function updateSession(req, res, next) {
   try {
-    const scope = accessScope(req)
+    const scope = getSessionAccessScope(req.user)
     const id = validateSessionId(req.params.id)
     const data = validateUpdateSession(req.body)
     const session = await prisma.$transaction(async (tx) => {
@@ -143,7 +131,7 @@ async function updateSession(req, res, next) {
 
 async function deleteSession(req, res, next) {
   try {
-    const scope = accessScope(req)
+    const scope = getSessionAccessScope(req.user)
     const id = validateSessionId(req.params.id)
     await prisma.$transaction(async (tx) => {
       if (req.user.role === UserRole.INSTITUTION_MANAGER) await lockSessionRow(tx, id)

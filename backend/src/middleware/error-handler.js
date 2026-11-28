@@ -8,6 +8,9 @@ function errorHandler(error, req, res, next) {
     ? requestedStatus
     : 500
   const isDevelopment = process.env.NODE_ENV === 'development'
+  const isImageApiRequest = req.path.startsWith('/api/images/')
+    || /^\/api\/sessions\/[^/]+\/images(?:\/|$)/.test(req.path)
+  const exposeDevelopmentDetails = isDevelopment && !isImageApiRequest
 
   let message = 'Request could not be processed'
   if (statusCode === 404) {
@@ -20,10 +23,10 @@ function errorHandler(error, req, res, next) {
 
   const response = {
     success: false,
-    message: isDevelopment && error.message ? error.message : message,
+    message: exposeDevelopmentDetails && error.message ? error.message : message,
   }
 
-  if (isDevelopment) {
+  if (exposeDevelopmentDetails) {
     response.error = {
       name: error.name,
       details: error.message,
