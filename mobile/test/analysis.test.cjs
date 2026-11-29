@@ -120,6 +120,46 @@ test('analysis view distinguishes loading, empty, failed, completed, stale, and 
   assert.equal(presentation.getAnalysisPresentationState({ loading: false, analyses: [analysis], error: new apiClient.ApiError('denied', 'http', 403) }), 'unavailable');
 });
 
+test('analysis errors distinguish unavailable computer vision from a genuinely missing session', () => {
+  const unavailable = 'No computer-vision processor is configured. No analysis results were generated.';
+  assert.equal(presentation.getAnalysisErrorMessage(500, 'http', unavailable), presentation.processorUnavailableNotice);
+  assert.equal(presentation.getAnalysisStatusMessage(unavailable), presentation.processorUnavailableNotice);
+  assert.equal(presentation.getAnalysisErrorMessage(404, 'http', 'Route not found'), presentation.processorUnavailableNotice);
+  assert.equal(presentation.getAnalysisErrorMessage(404, 'http', 'Training session not found'), 'This session or analysis is no longer available.');
+  assert.equal(presentation.getAnalysisErrorMessage(403, 'http', 'Denied'), 'Your account does not have access to session analysis.');
+});
+
+test('unconfigured processor hides request and retry actions and produces one explanatory notice', () => {
+  const unavailable = presentation.processorUnavailableMessage;
+  const configurationError = new apiClient.ApiError(unavailable, 'http', 500);
+  const unavailableAnalysis = { ...analysis, status: 'FAILED', errorMessage: unavailable };
+  assert.equal(presentation.hasProcessorUnavailableState({ analyses: [unavailableAnalysis], error: null, requestError: null }), true);
+  const controls = presentation.getAnalysisActionVisibility({
+    canRequest: true,
+    processorUnavailable: true,
+    error: configurationError,
+    requestError: configurationError,
+  });
+  assert.deepEqual(controls, { showRequest: false, showAnalysisRetry: false, showStatusRetry: false });
+  assert.match(presentation.processorUnavailableNotice, /will become available when a computer-vision processor is configured/i);
+  assert.equal(presentation.getAnalysisStatusMessage(unavailable), presentation.processorUnavailableNotice);
+});
+
+test('network and missing-session states remain distinct and only recoverable failures show retry', () => {
+  const networkError = new apiClient.ApiError('offline', 'network');
+  const networkControls = presentation.getAnalysisActionVisibility({
+    canRequest: true, processorUnavailable: false, error: networkError, requestError: null,
+  });
+  assert.deepEqual(networkControls, { showRequest: true, showAnalysisRetry: true, showStatusRetry: true });
+
+  const missingSession = new apiClient.ApiError('Training session not found', 'http', 404);
+  assert.equal(presentation.hasProcessorUnavailableState({ analyses: [], error: missingSession, requestError: null }), false);
+  assert.deepEqual(presentation.getAnalysisActionVisibility({
+    canRequest: true, processorUnavailable: false, error: missingSession, requestError: null,
+  }), { showRequest: false, showAnalysisRetry: false, showStatusRetry: false });
+  assert.match(presentation.getAnalysisErrorMessage(404, 'http', missingSession.message), /no longer available/);
+});
+
 test('analysis API handles unauthorized, forbidden, missing, and network errors', async () => {
   for (const status of [401, 403, 404]) {
     global.fetch = async () => new Response(JSON.stringify({ success: false, message: 'Denied' }), { status });

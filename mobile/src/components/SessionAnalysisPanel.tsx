@@ -1,7 +1,15 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSessionAnalyses } from '../state/useSessionAnalyses';
 import { canUploadSessionImages } from '../services/imagePermissions';
-import { getAnalysisPresentationState } from '../services/analysisPresentation';
+import {
+  getAnalysisErrorMessage,
+  getAnalysisActionVisibility,
+  getAnalysisPresentationState,
+  getAnalysisStatusMessage,
+  hasProcessorUnavailableState,
+  isProcessorUnavailableAnalysis,
+  processorUnavailableNotice,
+} from '../services/analysisPresentation';
 import { useAuth } from '../state/AuthProvider';
 import type { SessionAnalysis } from '../types/domain';
 import { colors } from '../theme';
@@ -12,28 +20,21 @@ function statusLabel(status: SessionAnalysis['status']): string {
   return status.charAt(0) + status.slice(1).toLowerCase();
 }
 
-function errorCopy(status: number | null, kind: string, fallback: string): string {
-  if (status === 401) return 'Your sign-in expired. Sign in again to continue.';
-  if (status === 403) return 'Your account does not have access to session analysis.';
-  if (status === 404) return 'This session or analysis is no longer available.';
-  if (status === 422) return 'Upload at least one session image before requesting analysis.';
-  if (kind === 'network') return 'Could not reach the server. Check your connection and try again.';
-  return fallback;
-}
-
 export function SessionAnalysisPanel({ sessionId, imagesCount }: Props) {
   const { state: authState } = useAuth();
   const { analyses, loading, refreshing, submitting, error, requestError, refresh, requestAnalysis } = useSessionAnalyses(sessionId);
   const user = authState.status === 'authenticated' ? authState.user : null;
   const canRequest = canUploadSessionImages(user);
   const presentation = getAnalysisPresentationState({ loading, analyses, error });
+  const processorUnavailable = hasProcessorUnavailableState({ analyses, error, requestError });
+  const actions = getAnalysisActionVisibility({ canRequest, processorUnavailable, error, requestError });
 
   return (
     <View style={styles.section}>
       <View style={styles.header}>
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>Image analysis</Text>
-          <Text style={styles.subtitle}>Computer-vision status and measured results for session images.</Text>
+          <View style={styles.titleRow}><View style={styles.analysisIcon}><Text style={styles.analysisGlyph}>✦</Text></View><Text style={styles.title}>Image analysis</Text></View>
+          <Text style={styles.subtitle}>Processing status and measured results for session images.</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Refresh analysis status" onPress={() => { void refresh(); }} disabled={refreshing} style={styles.refreshButton}>
           {refreshing ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.refreshText}>Refresh</Text>}
@@ -47,7 +48,9 @@ export function SessionAnalysisPanel({ sessionId, imagesCount }: Props) {
               ? `${imagesCount} session image${imagesCount === 1 ? '' : 's'} available for analysis.`
               : 'Upload a session image before requesting analysis.'}
           </Text>
-          {imagesCount > 0 && (
+          {processorUnavailable ? (
+            <View style={styles.configNotice}><View style={styles.noticeMark}><Text style={styles.noticeMarkText}>i</Text></View><Text accessibilityRole="alert" style={styles.infoText}>{processorUnavailableNotice}</Text></View>
+          ) : actions.showRequest && imagesCount > 0 && (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: submitting }}
@@ -58,17 +61,21 @@ export function SessionAnalysisPanel({ sessionId, imagesCount }: Props) {
               {submitting ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.primaryButtonText}>Request analysis</Text>}
             </Pressable>
           )}
-          {requestError && <Text accessibilityRole="alert" style={styles.errorText}>{errorCopy(requestError.status, requestError.kind, requestError.message)}</Text>}
+          {requestError && !processorUnavailable && <Text accessibilityRole="alert" style={styles.errorText}>{getAnalysisErrorMessage(requestError.status, requestError.kind, requestError.message)}</Text>}
         </View>
       )}
 
       {presentation === 'loading' ? (
         <View style={styles.feedback}><ActivityIndicator color={colors.primary} /><Text style={styles.helper}>Loading analysis status…</Text></View>
       ) : presentation === 'unavailable' ? (
-        <View style={styles.feedback}>
-          <Text style={styles.errorText}>{errorCopy(error?.status ?? null, error?.kind ?? 'http', error?.message ?? 'Analysis status is unavailable.')}</Text>
-          {error?.status !== 401 && <SmallButton label="Retry" onPress={() => { void refresh(); }} />}
-        </View>
+        processorUnavailable
+          ? (!canRequest ? <View style={styles.feedback}><Text accessibilityRole="alert" style={styles.infoText}>{processorUnavailableNotice}</Text></View> : null)
+          : (
+            <View style={styles.feedback}>
+              <Text style={styles.errorText}>{getAnalysisErrorMessage(error?.status ?? null, error?.kind ?? 'http', error?.message ?? 'Analysis status is unavailable.')}</Text>
+              {actions.showStatusRetry && <SmallButton label="Retry" onPress={() => { void refresh(); }} />}
+            </View>
+          )
       ) : presentation === 'empty' ? (
         <View style={styles.feedback}><Text style={styles.helper}>No analysis has been requested for this session.</Text></View>
       ) : (
@@ -98,8 +105,8 @@ export function SessionAnalysisPanel({ sessionId, imagesCount }: Props) {
 
               {analysis.status === 'FAILED' && (
                 <>
-                  <Text style={styles.errorText}>{analysis.errorMessage ?? 'Analysis failed. Please retry or request human review.'}</Text>
-                  {canRequest && <SmallButton label="Retry this image" disabled={submitting} onPress={() => { void requestAnalysis([analysis.imageId]); }} />}
+                  {!isProcessorUnavailableAnalysis(analysis) && <Text style={styles.errorText}>{getAnalysisStatusMessage(analysis.errorMessage)}</Text>}
+                  {actions.showAnalysisRetry && !isProcessorUnavailableAnalysis(analysis) && <SmallButton label="Retry this image" disabled={submitting} onPress={() => { void requestAnalysis([analysis.imageId]); }} />}
                 </>
               )}
 
@@ -142,20 +149,27 @@ const styles = StyleSheet.create({
   section: { gap: 13, paddingTop: 5 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   headingCopy: { flex: 1, gap: 4 },
-  title: { color: colors.ink, fontSize: 19, fontWeight: '800' },
-  subtitle: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  title: { color: colors.ink, fontSize: 17, fontWeight: '800' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  analysisIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
+  analysisGlyph: { color: colors.primary, fontSize: 15, fontWeight: '800' },
+  subtitle: { color: colors.muted, fontSize: 11, lineHeight: 16 },
   refreshButton: { minWidth: 62, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   refreshText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  requestCard: { gap: 10, padding: 14, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  staleBanner: { gap: 8, padding: 11, borderRadius: 11, backgroundColor: '#FFF4DF' },
-  helper: { color: colors.muted, fontSize: 12, lineHeight: 18 },
-  primaryButton: { minHeight: 43, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, borderRadius: 11, backgroundColor: colors.primary },
-  primaryButtonText: { color: colors.surface, fontSize: 13, fontWeight: '700' },
+  requestCard: { gap: 10, padding: 15, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  staleBanner: { gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.warningSoft },
+  helper: { color: colors.muted, fontSize: 11, lineHeight: 17 },
+  primaryButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 15, borderRadius: 12, backgroundColor: colors.primary },
+  primaryButtonText: { color: colors.surface, fontSize: 12, fontWeight: '700' },
   pressed: { opacity: 0.65 },
   feedback: { alignItems: 'flex-start', gap: 9, paddingVertical: 5 },
   errorText: { color: colors.danger, fontSize: 12, lineHeight: 18 },
+  infoText: { flex: 1, color: colors.ink, fontSize: 11, lineHeight: 16 },
+  configNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 11, borderWidth: 1, borderColor: '#C9E8E1', borderRadius: 13, backgroundColor: colors.accentSoft },
+  noticeMark: { width: 19, height: 19, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: colors.accent },
+  noticeMarkText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
   list: { gap: 10 },
-  analysisCard: { gap: 10, padding: 14, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  analysisCard: { gap: 10, padding: 14, borderRadius: 17, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, elevation: 1 },
   analysisHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   imageName: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   statusBadge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.primarySoft },
