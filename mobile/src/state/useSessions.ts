@@ -32,7 +32,7 @@ const repository = createSessionRepository({
   cache: sessionCache,
 });
 
-export function useSessions() {
+export function useSessions(enabled = true) {
   const { state: authState, signOut } = useAuth();
   const [state, setState] = useState<SessionsViewState>(initialState);
   const stateRef = useRef(state);
@@ -49,7 +49,7 @@ export function useSessions() {
 
   const refresh = useCallback((): Promise<void> => {
     if (inFlight.current) return inFlight.current;
-    if (!userId || !token) return Promise.resolve();
+    if (!enabled || !userId || !token) return Promise.resolve();
 
     const previous = stateRef.current;
     updateState({
@@ -102,11 +102,14 @@ export function useSessions() {
 
     inFlight.current = request;
     return request;
-  }, [signOut, token, updateState, userId]);
+  }, [enabled, signOut, token, updateState, userId]);
 
   useEffect(() => {
     active.current = true;
-    if (!userId || !token) return () => { active.current = false; };
+    if (!enabled || !userId || !token) {
+      updateState(initialState);
+      return () => { active.current = false; };
+    }
     const authenticatedUserId = userId;
     updateState(initialState);
     let cancelled = false;
@@ -130,7 +133,7 @@ export function useSessions() {
       cancelled = true;
       active.current = false;
     };
-  }, [refresh, token, updateState, userId]);
+  }, [enabled, refresh, token, updateState, userId]);
 
   return { ...state, refresh };
 }

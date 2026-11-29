@@ -7,7 +7,7 @@ import { SessionImagesPanel } from '../components/SessionImagesPanel';
 import { SessionAnalysisPanel } from '../components/SessionAnalysisPanel';
 import { useSessionImages } from '../state/useSessionImages';
 import type { AuthenticatedStackParamList } from '../types/navigation';
-import type { TrainingSession } from '../types/domain';
+import { StatusBadge } from '../components/StatusBadge';
 
 type Props = NativeStackScreenProps<AuthenticatedStackParamList, 'SessionDetail'>;
 
@@ -15,10 +15,6 @@ function formatDateTime(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(date);
-}
-
-function statusLabel(status: TrainingSession['status']): string {
-  return status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function SessionDetailScreen({ route }: Props) {
@@ -87,24 +83,23 @@ export function SessionDetailScreen({ route }: Props) {
         <View style={styles.errorBanner}><Text style={styles.errorText}>Could not refresh session details.</Text></View>
       )}
       <View style={styles.heading}>
-        <Text style={styles.eyebrow}>SESSION OVERVIEW</Text>
-        <Text style={styles.title}>{session.title}</Text>
+        <Text style={styles.eyebrow}>TRAINING SESSION</Text>
+        <View style={styles.titleRow}><Text style={styles.title}>{session.title}</Text><StatusBadge status={session.status} /></View>
         <Text style={styles.course}>{session.courseName}</Text>
-        <View style={styles.statusBadge}><Text style={styles.statusText}>{statusLabel(session.status)}</Text></View>
+      </View>
+      <View style={styles.scheduleCard}>
+        <View style={styles.cardHeading}><View style={styles.sectionIcon}><Text style={styles.sectionGlyph}>◷</Text></View><View><Text style={styles.cardTitle}>Schedule</Text><Text style={styles.cardHint}>Session timing</Text></View></View>
+        <View style={styles.scheduleGrid}>
+          <View style={styles.scheduleCell}><Text style={styles.label}>STARTS</Text><Text style={styles.value}>{formatDateTime(session.startTime)}</Text></View>
+          <View style={styles.scheduleDivider} />
+          <View style={styles.scheduleCell}><Text style={styles.label}>ENDS</Text><Text style={styles.value}>{formatDateTime(session.endTime)}</Text></View>
+        </View>
       </View>
       <View style={styles.detailCard}>
-        <Text style={styles.label}>Start</Text>
-        <Text style={styles.value}>{formatDateTime(session.startTime)}</Text>
-        <View style={styles.divider} />
-        <Text style={styles.label}>End</Text>
-        <Text style={styles.value}>{formatDateTime(session.endTime)}</Text>
-      </View>
-      <View style={styles.detailCard}>
-        <Text style={styles.cardTitle}>Session information</Text>
+        <View style={styles.cardHeading}><View style={[styles.sectionIcon, styles.tealIcon]}><Text style={[styles.sectionGlyph, styles.tealGlyph]}>▤</Text></View><View><Text style={styles.cardTitle}>Session information</Text><Text style={styles.cardHint}>Facilitator and classroom</Text></View></View>
         {session.trainerName && <DetailField label="Trainer" value={session.trainerName} />}
         {session.jobRole && <DetailField label="Job role" value={session.jobRole} />}
-        <DetailField label="Classroom ID" value={session.classroomId} selectable />
-        <DetailField label="Session ID" value={session.id} selectable />
+        <View style={styles.identityFields}><DetailField label="Classroom ID" value={session.classroomId} selectable /><DetailField label="Session ID" value={session.id} selectable /></View>
       </View>
       <SessionImagesPanel
         sessionId={session.id}
@@ -141,17 +136,26 @@ const styles = StyleSheet.create({
   cacheText: { flex: 1, color: colors.ink, fontSize: 12, lineHeight: 17 },
   errorBanner: { padding: 11, borderRadius: 11, backgroundColor: '#FCEDEA' },
   errorText: { color: colors.danger, fontSize: 13 },
-  heading: { gap: 9, paddingTop: 3 },
-  eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 },
-  title: { color: colors.ink, fontSize: 25, fontWeight: '800', lineHeight: 32 },
-  course: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, backgroundColor: colors.primarySoft },
-  statusText: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-  detailCard: { gap: 8, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
-  cardTitle: { color: colors.ink, fontSize: 14, fontWeight: '700', marginBottom: 3 },
-  field: { gap: 4, marginTop: 4 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  value: { color: colors.ink, fontSize: 14, lineHeight: 20 },
-  divider: { height: 1, marginVertical: 3, backgroundColor: colors.border },
+  heading: { gap: 7, paddingTop: 3 },
+  eyebrow: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.25 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 9 },
+  title: { flex: 1, color: colors.ink, fontSize: 24, fontWeight: '800', lineHeight: 30, letterSpacing: -0.5 },
+  course: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  scheduleCard: { gap: 15, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 19, backgroundColor: colors.surface, elevation: 1 },
+  detailCard: { gap: 11, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 19, backgroundColor: colors.surface, elevation: 1 },
+  cardHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sectionIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
+  sectionGlyph: { color: colors.primary, fontSize: 17, fontWeight: '700' },
+  tealIcon: { backgroundColor: colors.accentSoft },
+  tealGlyph: { color: colors.accent },
+  cardTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  cardHint: { color: colors.muted, fontSize: 10, marginTop: 2 },
+  scheduleGrid: { flexDirection: 'row', alignItems: 'stretch', gap: 13 },
+  scheduleCell: { flex: 1, gap: 6 },
+  scheduleDivider: { width: 1, backgroundColor: colors.border },
+  field: { gap: 4, marginTop: 3 },
+  identityFields: { gap: 4, marginTop: 3, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  label: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 0.75 },
+  value: { color: colors.ink, fontSize: 12, lineHeight: 18 },
   refreshingText: { color: colors.muted, fontSize: 12, textAlign: 'center' },
 });

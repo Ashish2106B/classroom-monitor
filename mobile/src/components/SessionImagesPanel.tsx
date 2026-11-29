@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useAuth } from '../state/AuthProvider';
@@ -7,7 +7,8 @@ import { getApiBaseUrl } from '../services/apiClient';
 import { createImageUploadWorkflow } from '../services/imageUploadWorkflow';
 import { canUploadSessionImages } from '../services/imagePermissions';
 import { imagePicker } from '../services/imagePicker';
-import { getImageFileUrl, uploadSessionImage } from '../services/imagesApi';
+import { uploadSessionImage } from '../services/imagesApi';
+import { AuthenticatedImagePreview } from './AuthenticatedImagePreview';
 import { validateImageAsset } from '../services/imageValidation';
 import { notifyImageUploaded } from '../services/notifications';
 import type { ImageUploadState } from '../types/imageUpload';
@@ -45,7 +46,6 @@ export function SessionImagesPanel({ sessionId, images, loading, refreshing, err
   const [selectedAsset, setSelectedAsset] = useState<ImagePickerAsset | null>(null);
   const [uploadState, setUploadState] = useState<ImageUploadState>(initialUploadState);
   const [pickerBusy, setPickerBusy] = useState(false);
-  const [unavailableImages, setUnavailableImages] = useState<Set<string>>(() => new Set());
 
   const workflow = useMemo(() => createImageUploadWorkflow({
     upload: uploadSessionImage,
@@ -111,15 +111,14 @@ export function SessionImagesPanel({ sessionId, images, loading, refreshing, err
       <View style={styles.sectionHeading}>
         <View style={styles.headingCopy}>
           <Text style={styles.heading}>Session images</Text>
-          <Text style={styles.subheading}>Private photos attached to this training session.</Text>
+          <Text style={styles.subheading}>Private photos attached to this session.</Text>
         </View>
         {refreshing && <ActivityIndicator size="small" color={colors.primary} />}
       </View>
 
       {canUpload && (
         <View style={styles.uploadCard}>
-          <Text style={styles.cardTitle}>Add a classroom photo</Text>
-          <Text style={styles.helper}>Choose a JPEG, PNG, or WebP image up to 10 MiB.</Text>
+          <View style={styles.uploadHeading}><View style={styles.uploadIcon}><Text style={styles.uploadIconText}>＋</Text></View><View style={styles.headingCopy}><Text style={styles.cardTitle}>Add a classroom photo</Text><Text style={styles.helper}>JPEG, PNG, or WebP · up to 10 MiB</Text></View></View>
           <View style={styles.actions}>
             <ActionButton label="Take photo" disabled={pickerBusy || uploadState.status === 'uploading'} onPress={() => { void chooseImage('camera'); }} />
             <ActionButton label="Choose photo" secondary disabled={pickerBusy || uploadState.status === 'uploading'} onPress={() => { void chooseImage('gallery'); }} />
@@ -144,6 +143,9 @@ export function SessionImagesPanel({ sessionId, images, loading, refreshing, err
               <Text style={styles.helper}>{selectedFormat} · {formatSize(selectedAsset.fileSize)}</Text>
               {selectedAsset.fileSize == null && <Text style={styles.helper}>The server will enforce the 10 MiB size limit.</Text>}
               {uploadState.message && <Text accessibilityRole="alert" style={styles.errorText}>{uploadState.message}</Text>}
+              {__DEV__ && uploadState.diagnosticMessage && (
+                <Text style={styles.diagnosticText}>Development detail: {uploadState.diagnosticMessage}</Text>
+              )}
               {uploadState.status === 'uploading' && (
                 <View style={styles.progressRow}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.helper}>Uploading securely…</Text></View>
               )}
@@ -179,38 +181,18 @@ export function SessionImagesPanel({ sessionId, images, loading, refreshing, err
       ) : images.length === 0 ? (
         <View style={styles.feedback}><Text style={styles.helper}>No uploaded images for this session yet.</Text></View>
       ) : (
-        <View style={styles.imageList}>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} directionalLockEnabled contentContainerStyle={styles.imageGallery}>
           {images.map((image) => (
             <View key={image.id} style={styles.imageCard}>
-              {unavailableImages.has(image.id) ? (
-                <View style={styles.imagePlaceholder}>
-                  <Text style={styles.helper}>Image preview unavailable</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setUnavailableImages((previous) => {
-                      const next = new Set(previous);
-                      next.delete(image.id);
-                      return next;
-                    })}
-                  >
-                    <Text style={styles.retryText}>Retry preview</Text>
-                  </Pressable>
-                </View>
-              ) : token && apiBaseUrl ? (
-                <Image
-                  accessibilityLabel={`Uploaded image ${image.originalName}`}
-                  source={{ uri: getImageFileUrl(image.id), headers: { Authorization: `Bearer ${token}` } }}
-                  style={styles.serverImage}
-                  resizeMode="cover"
-                  onError={() => setUnavailableImages((previous) => new Set(previous).add(image.id))}
-                />
-              ) : <View style={styles.imagePlaceholder}><Text style={styles.helper}>Image unavailable</Text></View>}
+              {token && apiBaseUrl
+                ? <AuthenticatedImagePreview image={image} token={token} onUnauthorized={signOut} />
+                : <View style={styles.imagePlaceholder}><Text style={styles.helper}>Image unavailable</Text></View>}
               <Text numberOfLines={1} style={styles.fileName}>{image.originalName}</Text>
               <Text style={styles.helper}>{image.mimeType.replace('image/', '').toUpperCase()} · {formatSize(image.fileSizeBytes)}</Text>
               <Text style={styles.helper}>Uploaded {formatDate(image.uploadedAt)}</Text>
             </View>
           ))}
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -239,29 +221,31 @@ const styles = StyleSheet.create({
   section: { gap: 13, paddingTop: 5 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   headingCopy: { flex: 1, gap: 4 },
-  heading: { color: colors.ink, fontSize: 19, fontWeight: '800' },
-  subheading: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-  uploadCard: { gap: 10, padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
-  cardTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
-  helper: { color: colors.muted, fontSize: 12, lineHeight: 18 },
-  retryText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  heading: { color: colors.ink, fontSize: 17, fontWeight: '800' },
+  subheading: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  uploadCard: { gap: 12, padding: 15, borderWidth: 1, borderColor: colors.border, borderRadius: 19, backgroundColor: colors.surface, elevation: 1 },
+  uploadHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  uploadIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.primarySoft },
+  uploadIconText: { color: colors.primary, fontSize: 21, fontWeight: '600' },
+  cardTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  helper: { color: colors.muted, fontSize: 10, lineHeight: 16 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { minHeight: 42, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 11, backgroundColor: colors.primary },
-  secondaryButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  button: { minHeight: 40, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 13, borderRadius: 12, backgroundColor: colors.primary },
+  secondaryButton: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   disabledButton: { opacity: 0.5 },
   pressed: { opacity: 0.78 },
   buttonText: { color: colors.surface, fontSize: 12, fontWeight: '700' },
   secondaryButtonText: { color: colors.ink },
-  previewCard: { gap: 8, padding: 11, borderRadius: 12, backgroundColor: colors.background },
+  previewCard: { gap: 8, padding: 11, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.background },
   lifecycleLabel: { color: colors.primary, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
   previewImage: { width: '100%', height: 190, borderRadius: 10, backgroundColor: colors.border },
   fileName: { color: colors.ink, fontSize: 13, fontWeight: '700' },
   errorText: { color: colors.danger, fontSize: 12, lineHeight: 18 },
-  successText: { color: '#16734D', fontSize: 12, lineHeight: 18 },
+  diagnosticText: { color: colors.muted, fontSize: 11, lineHeight: 16 },
+  successText: { color: colors.success, fontSize: 11, lineHeight: 17, fontWeight: '700' },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   feedback: { alignItems: 'flex-start', gap: 8, paddingVertical: 6 },
-  imageList: { gap: 11 },
-  imageCard: { gap: 5, padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.surface },
-  serverImage: { width: '100%', height: 190, borderRadius: 9, backgroundColor: colors.background },
+  imageGallery: { gap: 10, paddingRight: 20 },
+  imageCard: { width: 255, gap: 6, padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 17, backgroundColor: colors.surface, elevation: 1 },
   imagePlaceholder: { width: '100%', height: 100, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
 });

@@ -1,75 +1,148 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppScreen } from '../components/AppScreen';
-import { PrimaryButton } from '../components/PrimaryButton';
+import { StatusBadge } from '../components/StatusBadge';
 import { colors } from '../theme';
-import type { AppTabParamList } from '../types/navigation';
+import type { AppTabParamList, AuthenticatedStackParamList } from '../types/navigation';
+import type { TrainingSession } from '../types/domain';
 import { useAuth } from '../state/AuthProvider';
+import { useSessions } from '../state/useSessions';
 
-type Props = BottomTabScreenProps<AppTabParamList, 'Dashboard'>;
+type Props = CompositeScreenProps<
+  BottomTabScreenProps<AppTabParamList, 'Dashboard'>,
+  NativeStackScreenProps<AuthenticatedStackParamList, 'Main'>
+>;
+
+function dateLabel(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
+}
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 export function DashboardScreen({ navigation }: Props) {
   const { state } = useAuth();
-  const role = state.status === 'authenticated' ? state.user.role : null;
+  const user = state.status === 'authenticated' ? state.user : null;
+  const hasSessionAccess = user?.role !== 'MONITOR';
+  const { sessions, loading, error, refresh } = useSessions(hasSessionAccess);
+  const activeCount = sessions.filter((session) => session.status === 'IN_PROGRESS').length;
+  const scheduledCount = sessions.filter((session) => session.status === 'SCHEDULED').length;
+  const completedCount = sessions.filter((session) => session.status === 'COMPLETED').length;
+  const recent = [...sessions].sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime)).slice(0, 3);
+
+  function openSession(session: TrainingSession) {
+    navigation.navigate('SessionDetail', { sessionId: session.id });
+  }
+
   return (
-    <AppScreen>
+    <AppScreen topInset>
+      <View style={styles.topRow}>
+        <View style={styles.brandMark}><Text style={styles.brandLetters}>CM</Text></View>
+        <View style={styles.workspacePill}><View style={styles.workspaceDot} /><Text style={styles.workspaceText}>WORKSPACE</Text></View>
+      </View>
+
       <View style={styles.welcome}>
-        <Text style={styles.eyebrow}>MONITORING OVERVIEW</Text>
-        <Text style={styles.title}>Good morning</Text>
-        <Text style={styles.subtitle}>Keep track of training sessions and classroom activity.</Text>
+        <Text style={styles.greeting}>{greeting()}{user?.fullName ? `, ${user.fullName.split(' ')[0]}` : ''}</Text>
+        <Text style={styles.welcomeCopy}>Your training activity, at a glance.</Text>
       </View>
-      <View style={styles.statusCard}>
-        <View style={styles.statusDot} />
-        <View style={styles.statusCopy}>
-          <Text style={styles.cardTitle}>Your workspace is ready</Text>
-          <Text style={styles.cardBody}>Session summaries will appear here when connected.</Text>
-        </View>
+
+      <View style={styles.heroCard}>
+        <View style={styles.heroTop}><Text style={styles.heroEyebrow}>CLASSROOM MONITOR</Text><Text style={styles.heroSymbol}>◈</Text></View>
+        <Text style={styles.heroTitle}>Learning happens{`\n`}one session at a time.</Text>
+        <Text style={styles.heroCopy}>A focused workspace for your institution’s training activity.</Text>
+        {hasSessionAccess && <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Sessions')} style={({ pressed }) => [styles.heroAction, pressed && styles.pressed]}><Text style={styles.heroActionText}>Explore sessions</Text><Text style={styles.heroArrow}>→</Text></Pressable>}
+        <View style={styles.heroOrb} />
       </View>
-      <View style={styles.sectionHeading}>
-        <Text style={styles.sectionTitle}>Stay up to date</Text>
-        <Text style={styles.sectionCopy}>Review upcoming sessions and recent observations.</Text>
-      </View>
-      {role !== 'MONITOR' && (
-        <PrimaryButton onPress={() => navigation.navigate('Sessions')}>
-          Browse sessions
-        </PrimaryButton>
+
+      {hasSessionAccess ? (
+        <>
+          <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Session overview</Text>{loading && <ActivityIndicator size="small" color={colors.primary} />}</View>
+          {error ? (
+            <View style={styles.noticeCard}><Text style={styles.noticeTitle}>Overview unavailable</Text><Text style={styles.noticeCopy}>We could not refresh session data.</Text><Pressable accessibilityRole="button" onPress={() => { void refresh(); }}><Text style={styles.link}>Try again</Text></Pressable></View>
+          ) : (
+            <View style={styles.statsRow}>
+              <StatCard label="In progress" count={loading && sessions.length === 0 ? '—' : String(activeCount)} tone="teal" />
+              <StatCard label="Scheduled" count={loading && sessions.length === 0 ? '—' : String(scheduledCount)} tone="blue" />
+              <StatCard label="Completed" count={loading && sessions.length === 0 ? '—' : String(completedCount)} tone="green" />
+            </View>
+          )}
+          <View style={styles.sectionTop}><Text style={styles.sectionTitle}>Recent sessions</Text>{sessions.length > 0 && <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Sessions')}><Text style={styles.link}>View all</Text></Pressable>}</View>
+          {loading && sessions.length === 0 ? (
+            <View style={styles.emptyCard}><ActivityIndicator color={colors.primary} /><Text style={styles.emptyCopy}>Loading your sessions…</Text></View>
+          ) : recent.length ? recent.map((session) => (
+            <Pressable key={session.id} accessibilityRole="button" accessibilityLabel={`Open ${session.title}`} onPress={() => openSession(session)} style={({ pressed }) => [styles.recentCard, pressed && styles.pressed]}>
+              <View style={styles.recentIcon}><Text style={styles.recentGlyph}>▤</Text></View>
+              <View style={styles.recentCopy}><Text numberOfLines={1} style={styles.recentTitle}>{session.title}</Text><Text numberOfLines={1} style={styles.recentMeta}>{session.courseName} · {dateLabel(session.startTime)}</Text></View>
+              <StatusBadge status={session.status} />
+            </Pressable>
+          )) : (
+            <View style={styles.emptyCard}><View style={styles.emptyIcon}><Text style={styles.emptyGlyph}>＋</Text></View><Text style={styles.emptyTitle}>No sessions yet</Text><Text style={styles.emptyCopy}>Sessions available to your account will appear here.</Text></View>
+          )}
+        </>
+      ) : (
+        <View style={styles.noticeCard}><Text style={styles.noticeTitle}>Your dashboard</Text><Text style={styles.noticeCopy}>Session management is available to institution staff. Your assigned monitoring tools appear in your account tabs.</Text></View>
       )}
-      <View style={styles.placeholderCard}>
-        <Text style={styles.placeholderNumber}>—</Text>
-        <Text style={styles.cardTitle}>Active sessions</Text>
-        <Text style={styles.cardBody}>Connect your account to load live data.</Text>
-      </View>
+
+      <View style={styles.footer}><Text style={styles.footerText}>CLASSROOM MONITOR</Text><Text style={styles.footerDot}>·</Text><Text style={styles.footerText}>{user?.role?.replaceAll('_', ' ') ?? 'ACCOUNT'}</Text></View>
     </AppScreen>
   );
 }
 
+function StatCard({ label, count, tone }: { label: string; count: string; tone: 'teal' | 'blue' | 'green' }) {
+  return <View style={styles.statCard}><View style={[styles.statIcon, tone === 'teal' ? styles.teal : tone === 'blue' ? styles.blue : styles.green]}><View style={[styles.statDot, tone === 'teal' ? styles.tealDot : tone === 'blue' ? styles.blueDot : styles.greenDot]} /></View><Text style={styles.statCount}>{count}</Text><Text style={styles.statLabel}>{label}</Text></View>;
+}
+
 const styles = StyleSheet.create({
-  welcome: { gap: 9, paddingTop: 4 },
-  eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: colors.ink, fontSize: 30, fontWeight: '800', letterSpacing: -0.7 },
-  subtitle: { color: colors.muted, fontSize: 15, lineHeight: 22 },
-  statusCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-    padding: 17,
-    borderRadius: 16,
-    backgroundColor: colors.primarySoft,
-  },
-  statusDot: { width: 10, height: 10, marginTop: 5, borderRadius: 5, backgroundColor: colors.primary },
-  statusCopy: { flex: 1, gap: 4 },
-  cardTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
-  cardBody: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  sectionHeading: { gap: 5, marginTop: 6 },
-  sectionTitle: { color: colors.ink, fontSize: 19, fontWeight: '700' },
-  sectionCopy: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  placeholderCard: {
-    gap: 6,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-  },
-  placeholderNumber: { color: colors.primary, fontSize: 25, fontWeight: '800' },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  brandMark: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.primary },
+  brandLetters: { color: colors.surface, fontSize: 12, fontWeight: '900', letterSpacing: 0.6 },
+  workspacePill: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 7, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface },
+  workspaceDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
+  workspaceText: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  welcome: { gap: 4, marginTop: 2 },
+  greeting: { color: colors.ink, fontSize: 25, fontWeight: '800', letterSpacing: -0.55 },
+  welcomeCopy: { color: colors.muted, fontSize: 13 },
+  heroCard: { position: 'relative', overflow: 'hidden', gap: 11, padding: 20, borderRadius: 23, backgroundColor: colors.ink },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heroEyebrow: { color: '#A7B5F5', fontSize: 9, fontWeight: '800', letterSpacing: 1.3 },
+  heroSymbol: { color: '#8BE1D1', fontSize: 20 },
+  heroTitle: { color: colors.surface, fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.35 },
+  heroCopy: { maxWidth: 275, color: '#D1D8EA', fontSize: 12, lineHeight: 18 },
+  heroAction: { zIndex: 1, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 3, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.primary },
+  heroActionText: { color: colors.surface, fontSize: 12, fontWeight: '700' },
+  heroArrow: { color: colors.surface, fontSize: 15, fontWeight: '700' },
+  heroOrb: { position: 'absolute', width: 155, height: 155, borderRadius: 80, right: -88, bottom: -98, borderWidth: 24, borderColor: '#FFFFFF0C' },
+  sectionTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+  sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: '800' },
+  statsRow: { flexDirection: 'row', gap: 9 },
+  statCard: { flex: 1, minHeight: 112, gap: 5, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 17, backgroundColor: colors.surface, elevation: 1 },
+  statIcon: { width: 25, height: 25, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  teal: { backgroundColor: colors.accentSoft }, blue: { backgroundColor: colors.primarySoft }, green: { backgroundColor: colors.successSoft },
+  statDot: { width: 8, height: 8, borderRadius: 4 }, tealDot: { backgroundColor: colors.accent }, blueDot: { backgroundColor: colors.primary }, greenDot: { backgroundColor: colors.success },
+  statCount: { marginTop: 1, color: colors.ink, fontSize: 23, fontWeight: '800' },
+  statLabel: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  recentCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface },
+  recentIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
+  recentGlyph: { color: colors.primary, fontSize: 16, fontWeight: '700' },
+  recentCopy: { flex: 1, gap: 3 },
+  recentTitle: { color: colors.ink, fontSize: 12, fontWeight: '800' },
+  recentMeta: { color: colors.muted, fontSize: 10 },
+  emptyCard: { alignItems: 'center', gap: 7, padding: 22, borderWidth: 1, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surface },
+  emptyIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primarySoft },
+  emptyGlyph: { color: colors.primary, fontSize: 21 },
+  emptyTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  emptyCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  noticeCard: { gap: 6, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 17, backgroundColor: colors.surface },
+  noticeTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  noticeCopy: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  link: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 2 },
+  footerText: { color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 0.8 },
+  footerDot: { color: colors.accent, fontSize: 12 },
+  pressed: { opacity: 0.76 },
 });
