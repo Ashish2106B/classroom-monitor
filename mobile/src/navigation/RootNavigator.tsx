@@ -23,7 +23,7 @@ function AuthenticatedNavigator() {
       <Stack.Screen
         name="SessionDetail"
         component={SessionDetailScreen}
-        options={({ route }) => ({ title: route.params.title })}
+        options={{ title: 'Session details' }}
       />
     </Stack.Navigator>
   );

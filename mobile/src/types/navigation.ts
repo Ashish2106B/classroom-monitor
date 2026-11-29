@@ -12,5 +12,5 @@ export type AuthStackParamList = {
 
 export type AuthenticatedStackParamList = {
   Main: NavigatorScreenParams<AppTabParamList> | undefined;
-  SessionDetail: { sessionId: string; title: string };
+  SessionDetail: { sessionId: string };
 };

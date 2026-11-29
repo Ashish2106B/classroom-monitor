@@ -1,5 +1,50 @@
 export type UserRole = 'ADMIN' | 'INSTITUTION_MANAGER' | 'MONITOR';
 
+export type TrainingSessionStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+export type TrainingSession = {
+  id: string;
+  title: string;
+  courseName: string;
+  jobRole: string | null;
+  trainerName: string | null;
+  startTime: string;
+  endTime: string;
+  status: TrainingSessionStatus;
+  classroomId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const trainingSessionStatuses = new Set<TrainingSessionStatus>([
+  'SCHEDULED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+]);
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isTrainingSession(value: unknown): value is TrainingSession {
+  if (!value || typeof value !== 'object') return false;
+  const session = value as Record<string, unknown>;
+  return typeof session.id === 'string'
+    && uuidPattern.test(session.id)
+    && typeof session.title === 'string'
+    && typeof session.courseName === 'string'
+    && (typeof session.jobRole === 'string' || session.jobRole === null)
+    && (typeof session.trainerName === 'string' || session.trainerName === null)
+    && typeof session.startTime === 'string'
+    && !Number.isNaN(Date.parse(session.startTime))
+    && typeof session.endTime === 'string'
+    && !Number.isNaN(Date.parse(session.endTime))
+    && typeof session.status === 'string'
+    && trainingSessionStatuses.has(session.status as TrainingSessionStatus)
+    && typeof session.classroomId === 'string'
+    && uuidPattern.test(session.classroomId)
+    && typeof session.createdAt === 'string'
+    && typeof session.updatedAt === 'string';
+}
+
 export type AuthenticatedUser = {
   id: string;
   fullName: string;
