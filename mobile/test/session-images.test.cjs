@@ -14,6 +14,8 @@ let workflow;
 let permissions;
 let originalFetch;
 let originalFormData;
+let originalXMLHttpRequest;
+let originalFileReader;
 let originalApiUrl;
 
 function compile(sourceRelativePath, outputRelativePath) {
@@ -30,6 +32,8 @@ function compile(sourceRelativePath, outputRelativePath) {
 before(() => {
   originalFetch = global.fetch;
   originalFormData = global.FormData;
+  originalXMLHttpRequest = global.XMLHttpRequest;
+  originalFileReader = global.FileReader;
   originalApiUrl = process.env.EXPO_PUBLIC_API_URL;
   process.env.EXPO_PUBLIC_API_URL = 'http://127.0.0.1:5050/api';
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'classroom-monitor-images-test-'));
@@ -45,6 +49,8 @@ before(() => {
 after(() => {
   global.fetch = originalFetch;
   global.FormData = originalFormData;
+  global.XMLHttpRequest = originalXMLHttpRequest;
+  global.FileReader = originalFileReader;
   if (originalApiUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
   else process.env.EXPO_PUBLIC_API_URL = originalApiUrl;
   if (tempRoot) fs.rmSync(tempRoot, { recursive: true, force: true });
@@ -110,45 +116,89 @@ test('image validation accepts supported formats and enforces file, metadata, an
   assert.equal(validation.validateImageAsset({ ...asset, fileSize: undefined }).valid, true);
 });
 
-test('multipart upload sends image field, file metadata, bearer auth, and leaves boundary to fetch', async () => {
+test('native multipart upload sends the image field and bearer auth while leaving boundary generation to XHR', async () => {
   class MockFormData {
     entries = [];
     append(...args) { this.entries.push(args); }
   }
   global.FormData = MockFormData;
   let request;
-  global.fetch = async (url, options) => {
-    request = { url, options };
-    return new Response(JSON.stringify({ success: true, message: 'Image uploaded successfully', data: imageRecord }), {
-      status: 201,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  let fetchCalls = 0;
+  global.fetch = async () => { fetchCalls += 1; throw new Error('fetch must not encode a native URI file part'); };
+  global.XMLHttpRequest = class MockXMLHttpRequest {
+    headers = {};
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(name, value) { this.headers[name] = value; }
+    send(body) {
+      request = { url: this.url, method: this.method, headers: this.headers, body };
+      this.status = 201;
+      this.responseText = JSON.stringify({ success: true, message: 'Image uploaded successfully', data: imageRecord });
+      this.onload();
+    }
   };
   const validated = validation.validateImageAsset(asset).image;
   assert.deepEqual(await imagesApi.uploadSessionImage('private-token', sessionId, validated), imageRecord);
   assert.equal(request.url, `http://127.0.0.1:5050/api/sessions/${sessionId}/images`);
-  assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.headers.Authorization, 'Bearer private-token');
-  assert.equal(request.options.headers['Content-Type'], undefined);
-  assert.deepEqual(request.options.body.entries, [['image', { uri: asset.uri, name: 'captured-photo.jpg', type: 'image/jpeg' }]]);
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.Authorization, 'Bearer private-token');
+  assert.equal(request.headers.Accept, 'application/json');
+  assert.equal(request.headers['Content-Type'], undefined, 'XHR supplies the multipart boundary');
+  assert.deepEqual(request.body.entries, [['image', { uri: asset.uri, name: 'captured-photo.jpg', type: 'image/jpeg' }]]);
+  assert.equal(fetchCalls, 0, 'native file URI multipart uploads bypass Expo SDK 58 fetch conversion');
 });
 
 test('upload reports expired, forbidden, and network failures without exposing internals', async () => {
   let clearedCredentials = 0;
-  global.fetch = async () => new Response(JSON.stringify({ message: 'Expired token' }), { status: 401 });
+  global.XMLHttpRequest = class MockXMLHttpRequest {
+    open() {}
+    setRequestHeader() {}
+    send() { this.status = 401; this.responseText = JSON.stringify({ message: 'Expired token' }); this.onload(); }
+  };
   await assert.rejects(
     imagesApi.uploadSessionImage('private-token', sessionId, validation.validateImageAsset(asset).image, () => { clearedCredentials += 1; }),
     (error) => error.status === 401,
   );
   assert.equal(clearedCredentials, 1);
-  global.fetch = async () => new Response(JSON.stringify({ message: 'Access denied' }), { status: 403 });
+  global.XMLHttpRequest = class MockXMLHttpRequest {
+    open() {}
+    setRequestHeader() {}
+    send() { this.status = 403; this.responseText = JSON.stringify({ message: 'Access denied' }); this.onload(); }
+  };
   await assert.rejects(imagesApi.uploadSessionImage('token', sessionId, validation.validateImageAsset(asset).image), (error) => error.status === 403);
-  global.fetch = async () => { throw new Error('/private/path/file not found'); };
+  global.XMLHttpRequest = class MockXMLHttpRequest {
+    open() {}
+    setRequestHeader() {}
+    send() { this.onerror(); }
+  };
   await assert.rejects(imagesApi.uploadSessionImage('token', sessionId, validation.validateImageAsset(asset).image), (error) => {
     assert.equal(error.kind, 'network');
     assert.doesNotMatch(error.message, /private\/path/);
+    assert.match(error.diagnosticMessage, /^Error:/);
+    assert.doesNotMatch(error.diagnosticMessage, /private\/path/);
     return true;
   });
+});
+
+test('native transport diagnostics retain the cause while redacting media URIs, paths, URLs, and credentials', async () => {
+  const detail = apiClient.safeTransportDiagnostic(new TypeError(
+    'Request for content://provider/private/item?token=secret failed at /data/user/0/app/cache/photo.jpg using Bearer jwt-secret',
+  ));
+  assert.match(detail, /^TypeError:/);
+  assert.doesNotMatch(detail, /content:\/\/|secret|jwt-secret|\/data\/user|private-token/);
+  assert.match(detail, /\[local-media-uri\]/);
+  assert.match(detail, /\[local-path\]/);
+});
+
+test('upload failures distinguish validation, authentication, missing session, size, server, and network errors', () => {
+  const message = workflow.imageUploadErrorMessage;
+  assert.match(message(new apiClient.ApiError('Invalid image content', 'http', 400)), /Invalid image content/);
+  assert.match(message(new apiClient.ApiError('Expired', 'unauthorized', 401)), /sign-in expired/i);
+  assert.match(message(new apiClient.ApiError('Forbidden', 'http', 403)), /not allowed/i);
+  assert.match(message(new apiClient.ApiError('Not found', 'http', 404)), /session is no longer available/i);
+  assert.match(message(new apiClient.ApiError('Too large', 'http', 413)), /10 MiB/);
+  assert.match(message(new apiClient.ApiError('unprocessable', 'http', 422)), /unprocessable/);
+  assert.match(message(new apiClient.ApiError('internal', 'http', 500)), /server received the upload.*HTTP 500/i);
+  assert.match(message(new apiClient.ApiError('network', 'network', null, 'TypeError: Network request failed')), /Could not reach the server/);
 });
 
 test('upload lifecycle validates, prevents duplicate submissions, retries, and refreshes image list after success', async () => {
@@ -221,4 +271,123 @@ test('session image retrieval uses scoped list contract and protected file URL',
     headers: { 'Content-Type': 'application/json' },
   });
   await assert.rejects(imagesApi.getSessionImages('token', sessionId), (error) => error.kind === 'invalid-response');
+});
+
+test('private image preview downloads with bearer auth and converts verified image bytes for native Image', async () => {
+  const requests = [];
+  global.FileReader = class {
+    readAsDataURL(blob) {
+      // RN Android's native FileReader falls back to application/octet-stream when
+      // the response Blob has no MIME metadata; the server response header is verified.
+      this.result = `data:application/octet-stream;base64,dGVzdA==`;
+      this.onload();
+    }
+  };
+  global.XMLHttpRequest = class {
+    headers = {};
+    status = 200;
+    response = new Blob(['image-bytes'], { type: 'image/jpeg' });
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(name, value) { this.headers[name] = value; }
+    getResponseHeader(name) { return name.toLowerCase() === 'content-type' ? 'image/jpeg' : null; }
+    send() { requests.push(this); this.onload(); }
+  };
+
+  assert.equal(await imagesApi.getSessionImagePreview('private-token', imageRecord), 'data:image/jpeg;base64,dGVzdA==');
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].url, `http://127.0.0.1:5050/api/images/${imageId}/file`);
+  assert.equal(requests[0].headers.Authorization, 'Bearer private-token');
+  assert.equal(requests[0].headers.Accept, 'image/jpeg');
+  assert.equal(requests[0].url.includes('token'), false);
+  assert.equal(requests[0].responseType, 'blob');
+  assert.equal(apiClient.normalizeImageDataUri('data:application/octet-stream;base64,dGVzdA==', 'image/jpeg'), 'data:image/jpeg;base64,dGVzdA==');
+  assert.equal(apiClient.normalizeImageDataUri('data:image/png;base64,dGVzdA==', 'image/jpeg'), null);
+  assert.equal(apiClient.normalizeImageDataUri('not-a-data-uri', 'image/jpeg'), null);
+
+  const renderError = imagesApi.createImageRenderError('Unable to decode data:image/jpeg;base64,aGVsbG8= from https://private.example/path?token=secret');
+  assert.equal(renderError.diagnosticStage, 'native-image-render');
+  assert.equal(renderError.status, 200);
+  assert.doesNotMatch(renderError.diagnosticMessage, /data:image|aGVsbG8|private\.example|secret/);
+});
+
+test('private image preview reports HTTP and response decoding stages safely', async () => {
+  let signOutCalls = 0;
+  global.XMLHttpRequest = class {
+    headers = {};
+    status = 401;
+    response = null;
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() { return null; }
+    send() { this.onload(); }
+  };
+  await assert.rejects(imagesApi.getSessionImagePreview('expired', imageRecord, () => { signOutCalls += 1; }), (error) => {
+    assert.equal(error.status, 401);
+    assert.equal(error.diagnosticStage, 'http-response');
+    assert.equal(error.diagnosticMessage, 'HTTP 401');
+    return true;
+  });
+  assert.equal(signOutCalls, 1);
+
+  for (const status of [403, 404]) {
+    global.XMLHttpRequest = class {
+      headers = {};
+      response = null;
+      open() {}
+      setRequestHeader() {}
+      getResponseHeader() { return null; }
+      send() { this.status = status; this.onload(); }
+    };
+    await assert.rejects(imagesApi.getSessionImagePreview('token', imageRecord), (error) => error.status === status);
+  }
+
+  global.XMLHttpRequest = class {
+    status = 200;
+    response = new Blob(['bytes'], { type: 'image/jpeg' });
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() { return 'image/jpeg'; }
+    send() { this.onload(); }
+  };
+  global.FileReader = class {
+    error = new Error('decoder failed for data:image/jpeg;base64,aGVsbG8= at /data/user/0/app/photo.jpg');
+    readAsDataURL() { this.onerror(); }
+  };
+  await assert.rejects(imagesApi.getSessionImagePreview('token', imageRecord), (error) => {
+    assert.equal(error.status, 200);
+    assert.equal(error.diagnosticStage, 'response-decode');
+    assert.doesNotMatch(error.diagnosticMessage, /data:image|aGVsbG8|\/data\/user/);
+    return true;
+  });
+
+  global.XMLHttpRequest = class {
+    status = 200;
+    response = new Blob(['bytes'], { type: 'image/jpeg' });
+    open() {}
+    setRequestHeader() {}
+    getResponseHeader() { return 'image/jpeg'; }
+    send() { this.onload(); }
+  };
+  global.FileReader = class {
+    readAsDataURL() { this.result = 'data:image/jpeg;base64,@@@'; this.onload(); }
+  };
+  await assert.rejects(imagesApi.getSessionImagePreview('token', imageRecord), (error) => {
+    assert.equal(error.diagnosticStage, 'data-uri-construction');
+    return true;
+  });
+
+  for (const { type, size } of [
+    { type: 'text/html', size: 12 },
+    { type: 'image/jpeg', size: 10 * 1024 * 1024 + 1 },
+  ]) {
+    global.XMLHttpRequest = class {
+      status = 200;
+      response = { size, type };
+      open() {}
+      setRequestHeader() {}
+      getResponseHeader() { return type; }
+      send() { this.onload(); }
+    };
+    await assert.rejects(imagesApi.getSessionImagePreview('token', imageRecord), (error) => error.kind === 'invalid-response');
+  }
 });

@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, getApiBaseUrl } from './apiClient';
+import { ApiError, apiImageDataRequest, apiMultipartUploadRequest, apiRequest, getApiBaseUrl, safeTransportDiagnostic } from './apiClient';
 import { isSessionImage } from '../types/domain';
 import type { SessionImage } from '../types/domain';
 import type { ValidatedImageAsset } from './imageValidation';
@@ -40,10 +40,8 @@ export async function uploadSessionImage(
     type: image.mimeType,
   } as unknown as Blob);
 
-  const payload = await apiRequest<ImageResponse>(`/sessions/${encodeURIComponent(sessionId)}/images`, {
-    method: 'POST',
+  const payload = await apiMultipartUploadRequest<ImageResponse>(`/sessions/${encodeURIComponent(sessionId)}/images`, formData, {
     token,
-    formData,
     onUnauthorized,
   });
   if (!payload?.success || !isSessionImage(payload.data) || payload.data.sessionId !== sessionId) {
@@ -56,4 +54,25 @@ export function getImageFileUrl(imageId: string): string {
   const baseUrl = getApiBaseUrl();
   if (!baseUrl) throw new ApiError('The API address is not configured.', 'configuration');
   return `${baseUrl}/images/${encodeURIComponent(imageId)}/file`;
+}
+
+export function getSessionImagePreview(
+  token: string,
+  image: Pick<SessionImage, 'id' | 'mimeType'>,
+  onUnauthorized?: () => void | Promise<void>,
+): Promise<string> {
+  return apiImageDataRequest(`/images/${encodeURIComponent(image.id)}/file`, image.mimeType, {
+    token,
+    onUnauthorized,
+  });
+}
+
+export function createImageRenderError(nativeError: string): ApiError {
+  return new ApiError(
+    'The downloaded image could not be displayed.',
+    'invalid-response',
+    200,
+    safeTransportDiagnostic(new Error(nativeError || 'React Native Image failed to render the data URI')),
+    'native-image-render',
+  );
 }
