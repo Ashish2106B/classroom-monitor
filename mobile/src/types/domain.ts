@@ -2,6 +2,15 @@ export type UserRole = 'ADMIN' | 'INSTITUTION_MANAGER' | 'MONITOR';
 
 export type TrainingSessionStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
+export type SessionImage = {
+  id: string;
+  originalName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileSizeBytes: number;
+  uploadedAt: string;
+  sessionId: string;
+};
+
 export type TrainingSession = {
   id: string;
   title: string;
@@ -23,6 +32,22 @@ const trainingSessionStatuses = new Set<TrainingSessionStatus>([
   'CANCELLED',
 ]);
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isSessionImage(value: unknown): value is SessionImage {
+  if (!value || typeof value !== 'object') return false;
+  const image = value as Record<string, unknown>;
+  return typeof image.id === 'string'
+    && uuidPattern.test(image.id)
+    && typeof image.originalName === 'string'
+    && ['image/jpeg', 'image/png', 'image/webp'].includes(String(image.mimeType))
+    && typeof image.fileSizeBytes === 'number'
+    && Number.isSafeInteger(image.fileSizeBytes)
+    && image.fileSizeBytes > 0
+    && typeof image.uploadedAt === 'string'
+    && !Number.isNaN(Date.parse(image.uploadedAt))
+    && typeof image.sessionId === 'string'
+    && uuidPattern.test(image.sessionId);
+}
 
 export function isTrainingSession(value: unknown): value is TrainingSession {
   if (!value || typeof value !== 'object') return false;

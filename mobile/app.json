@@ -24,7 +24,15 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Classroom Monitor uses the camera to capture classroom session images.",
+          "photosPermission": "Classroom Monitor uses photo access to attach images to classroom sessions.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

@@ -3,6 +3,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppScreen } from '../components/AppScreen';
 import { colors } from '../theme';
 import { useSessionDetail } from '../state/useSessionDetail';
+import { SessionImagesPanel } from '../components/SessionImagesPanel';
 import type { AuthenticatedStackParamList } from '../types/navigation';
 import type { TrainingSession } from '../types/domain';
 
@@ -102,6 +103,7 @@ export function SessionDetailScreen({ route }: Props) {
         <DetailField label="Classroom ID" value={session.classroomId} selectable />
         <DetailField label="Session ID" value={session.id} selectable />
       </View>
+      <SessionImagesPanel sessionId={session.id} />
       {refreshing && <Text style={styles.refreshingText}>Refreshing session details…</Text>}
     </AppScreen>
   );

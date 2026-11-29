@@ -15,11 +15,16 @@ export class ApiError extends Error {
 type ApiRequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  formData?: FormData;
   token?: string;
   onUnauthorized?: () => void | Promise<void>;
 };
 
 const apiBaseUrl = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
+
+export function getApiBaseUrl(): string {
+  return apiBaseUrl;
+}
 
 function getMessage(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object' || !('message' in payload)) return null;
@@ -38,6 +43,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.body !== undefined && options.formData !== undefined) {
+    throw new ApiError('The request body is invalid.', 'configuration');
+  }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
 
@@ -46,7 +54,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     response = await fetch(`${apiBaseUrl}/${path.replace(/^\/+/, '')}`, {
       method: options.method ?? 'GET',
       headers,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.formData !== undefined
+        ? { body: options.formData }
+        : options.body !== undefined
+          ? { body: JSON.stringify(options.body) }
+          : {}),
     });
   } catch {
     throw new ApiError(
