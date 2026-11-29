@@ -2,9 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppScreen } from '../components/AppScreen';
 import { colors } from '../theme';
-import type { RootStackParamList } from '../types/navigation';
+import type { AuthenticatedStackParamList } from '../types/navigation';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'SessionDetail'>;
+type Props = NativeStackScreenProps<AuthenticatedStackParamList, 'SessionDetail'>;
 
 export function SessionDetailScreen({ route }: Props) {
   return (

@@ -4,10 +4,13 @@ import { AppScreen } from '../components/AppScreen';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { colors } from '../theme';
 import type { AppTabParamList } from '../types/navigation';
+import { useAuth } from '../state/AuthProvider';
 
 type Props = BottomTabScreenProps<AppTabParamList, 'Dashboard'>;
 
 export function DashboardScreen({ navigation }: Props) {
+  const { state } = useAuth();
+  const role = state.status === 'authenticated' ? state.user.role : null;
   return (
     <AppScreen>
       <View style={styles.welcome}>
@@ -26,9 +29,11 @@ export function DashboardScreen({ navigation }: Props) {
         <Text style={styles.sectionTitle}>Stay up to date</Text>
         <Text style={styles.sectionCopy}>Review upcoming sessions and recent observations.</Text>
       </View>
-      <PrimaryButton onPress={() => navigation.navigate('Sessions')}>
-        Browse sessions
-      </PrimaryButton>
+      {role !== 'MONITOR' && (
+        <PrimaryButton onPress={() => navigation.navigate('Sessions')}>
+          Browse sessions
+        </PrimaryButton>
+      )}
       <View style={styles.placeholderCard}>
         <Text style={styles.placeholderNumber}>—</Text>
         <Text style={styles.cardTitle}>Active sessions</Text>

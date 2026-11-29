@@ -6,8 +6,11 @@ export type AppTabParamList = {
   Profile: undefined;
 };
 
-export type RootStackParamList = {
+export type AuthStackParamList = {
   Login: undefined;
+};
+
+export type AuthenticatedStackParamList = {
   Main: NavigatorScreenParams<AppTabParamList> | undefined;
   SessionDetail: { sessionId: string; title: string };
 };

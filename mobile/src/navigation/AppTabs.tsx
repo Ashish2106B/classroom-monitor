@@ -4,10 +4,15 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { SessionsScreen } from '../screens/SessionsScreen';
 import type { AppTabParamList } from '../types/navigation';
 import { colors } from '../theme';
+import { useAuth } from '../state/AuthProvider';
+import { getTabsForRole } from './roleTabs';
 
 const Tab = createBottomTabNavigator<AppTabParamList>();
 
 export function AppTabs() {
+  const { state } = useAuth();
+  const tabs = state.status === 'authenticated' ? getTabsForRole(state.user.role) : [];
+
   return (
     <Tab.Navigator
       screenOptions={{
@@ -20,9 +25,15 @@ export function AppTabs() {
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
       }}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Overview' }} />
-      <Tab.Screen name="Sessions" component={SessionsScreen} options={{ title: 'Sessions' }} />
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
+      {tabs.includes('Dashboard') && (
+        <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Overview' }} />
+      )}
+      {tabs.includes('Sessions') && (
+        <Tab.Screen name="Sessions" component={SessionsScreen} options={{ title: 'Sessions' }} />
+      )}
+      {tabs.includes('Profile') && (
+        <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profile' }} />
+      )}
     </Tab.Navigator>
   );
 }

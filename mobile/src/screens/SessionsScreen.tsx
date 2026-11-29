@@ -3,11 +3,11 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors } from '../theme';
-import type { AppTabParamList, RootStackParamList } from '../types/navigation';
+import type { AppTabParamList, AuthenticatedStackParamList } from '../types/navigation';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<AppTabParamList, 'Sessions'>,
-  NativeStackScreenProps<RootStackParamList, 'Main'>
+  NativeStackScreenProps<AuthenticatedStackParamList, 'Main'>
 >;
 
 const sessions = [

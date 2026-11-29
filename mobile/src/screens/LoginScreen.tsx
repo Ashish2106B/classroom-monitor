@@ -1,16 +1,45 @@
-import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppScreen } from '../components/AppScreen';
-import { PrimaryButton } from '../components/PrimaryButton';
 import { colors } from '../theme';
-import type { RootStackParamList } from '../types/navigation';
+import { ApiError } from '../services/apiClient';
+import { useAuth } from '../state/AuthProvider';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
-
-export function LoginScreen({ navigation }: Props) {
+export function LoginScreen() {
+  const { state, signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(state.status === 'unauthenticated' ? state.message : null);
+  const submissionInProgress = useRef(false);
+
+  async function handleSignIn() {
+    if (submissionInProgress.current) return;
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+
+    submissionInProgress.current = true;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await signIn(normalizedEmail, password);
+    } catch (cause) {
+      setError(cause instanceof ApiError || (cause instanceof Error && cause.name === 'AuthStorageError')
+        ? cause.message
+        : 'Sign-in could not be completed. Please try again.');
+    } finally {
+      submissionInProgress.current = false;
+      setSubmitting(false);
+    }
+  }
 
   return (
     <AppScreen topInset>
@@ -31,27 +60,48 @@ export function LoginScreen({ navigation }: Props) {
           placeholderTextColor={colors.muted}
           value={email}
           onChangeText={setEmail}
+          editable={!submitting}
           style={styles.input}
         />
         <Text style={styles.fieldLabel}>Password</Text>
-        <TextInput
-          accessibilityLabel="Password"
-          autoCapitalize="none"
-          autoComplete="password"
-          placeholder="Enter your password"
-          placeholderTextColor={colors.muted}
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-          style={styles.input}
-        />
-        <PrimaryButton
-          accessibilityLabel="Continue to dashboard"
-          onPress={() => navigation.replace('Main')}
+        <View style={styles.passwordField}>
+          <TextInput
+            accessibilityLabel="Password"
+            autoCapitalize="none"
+            autoComplete="password"
+            placeholder="Enter your password"
+            placeholderTextColor={colors.muted}
+            secureTextEntry={!passwordVisible}
+            value={password}
+            onChangeText={setPassword}
+            editable={!submitting}
+            style={styles.passwordInput}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
+            accessibilityState={{ selected: passwordVisible, disabled: submitting }}
+            disabled={submitting}
+            onPress={() => setPasswordVisible((visible) => !visible)}
+            hitSlop={8}
+          >
+            <Text style={styles.toggleText}>{passwordVisible ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        </View>
+        {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign in"
+          accessibilityState={{ disabled: submitting }}
+          disabled={submitting}
+          onPress={() => { void handleSignIn(); }}
+          style={({ pressed }) => [styles.submitButton, pressed && !submitting && styles.pressed, submitting && styles.disabled]}
         >
-          Continue
-        </PrimaryButton>
-        <Text style={styles.note}>Sign-in will be connected in a later step.</Text>
+          {submitting
+            ? <ActivityIndicator color={colors.surface} />
+            : <Text style={styles.submitLabel}>Sign in</Text>}
+        </Pressable>
+        <Text style={styles.note}>Use your Classroom Monitor account to continue.</Text>
       </View>
     </AppScreen>
   );
@@ -83,5 +133,30 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: 15,
   },
+  passwordField: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 15,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+  },
+  passwordInput: { flex: 1, minHeight: 50, paddingHorizontal: 15, color: colors.ink, fontSize: 15 },
+  toggleText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  error: { color: '#B43D32', fontSize: 13, lineHeight: 18 },
+  submitButton: {
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+  },
+  pressed: { opacity: 0.84 },
+  disabled: { opacity: 0.62 },
+  submitLabel: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   note: { color: colors.muted, fontSize: 12, textAlign: 'center' },
 });
