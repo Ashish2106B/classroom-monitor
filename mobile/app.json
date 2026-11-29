@@ -4,6 +4,7 @@
     "slug": "classroom-monitor",
     "version": "1.0.0",
     "orientation": "portrait",
+    "scheme": "classroommonitor",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
@@ -25,6 +26,13 @@
     },
     "plugins": [
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "classroom-updates",
+          "enableRemoteNotifications": false
+        }
+      ],
       [
         "expo-image-picker",
         {

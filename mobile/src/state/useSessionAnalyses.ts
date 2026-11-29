@@ -6,6 +6,7 @@ import { ApiError } from '../services/apiClient';
 import { getSessionAnalyses, requestSessionAnalyses } from '../services/analysesApi';
 import { createAnalysisPoller } from '../services/analysisPolling';
 import { createAnalysisRequestGate } from '../services/analysisRequestGate';
+import { notifyAnalysisTransition } from '../services/notifications';
 import type { SessionAnalysis } from '../types/domain';
 
 type AnalysisState = {
@@ -34,6 +35,9 @@ export function useSessionAnalyses(sessionId: string) {
   const inFlight = useRef<Promise<void> | null>(null);
   const requestGate = useRef(createAnalysisRequestGate());
   const active = useRef(true);
+  const focusedRef = useRef(isFocused);
+  const observedStatuses = useRef(new Map<string, SessionAnalysis['status']>());
+  focusedRef.current = isFocused;
   const token = authState.status === 'authenticated' ? authState.token : null;
   const hasActiveAnalysis = state.analyses.some((analysis) => analysis.status === 'PENDING' || analysis.status === 'PROCESSING');
 
@@ -44,6 +48,21 @@ export function useSessionAnalyses(sessionId: string) {
 
     const request = getSessionAnalyses(token, sessionId, signOut)
       .then((analyses) => {
+        const nextStatuses = new Map<string, SessionAnalysis['status']>();
+        for (const analysis of analyses) {
+          const previousStatus = observedStatuses.current.get(analysis.id);
+          const wasActive = previousStatus === 'PENDING' || previousStatus === 'PROCESSING';
+          if (wasActive && (analysis.status === 'COMPLETED' || analysis.status === 'FAILED')) {
+            void notifyAnalysisTransition({
+              sessionId,
+              analysisId: analysis.id,
+              status: analysis.status,
+              isViewingSession: focusedRef.current && AppState.currentState === 'active',
+            });
+          }
+          nextStatuses.set(analysis.id, analysis.status);
+        }
+        observedStatuses.current = nextStatuses;
         if (active.current) setState((previous) => ({ ...previous, analyses, loading: false, refreshing: false, error: null }));
       })
       .catch((cause: unknown) => {
@@ -74,6 +93,7 @@ export function useSessionAnalyses(sessionId: string) {
       setState((previous) => ({ ...previous, submitting: true, requestError: null }));
       try {
         const created = await requestSessionAnalyses(token, sessionId, imageIds, signOut);
+        for (const analysis of created) observedStatuses.current.set(analysis.id, analysis.status);
         if (active.current) {
           setState((previous) => ({ ...previous, analyses: mergeAnalyses(previous.analyses, created), requestError: null }));
         }

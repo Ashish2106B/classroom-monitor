@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useAuth } from '../state/AuthProvider';
 import { getApiBaseUrl } from '../services/apiClient';
@@ -8,6 +9,7 @@ import { canUploadSessionImages } from '../services/imagePermissions';
 import { imagePicker } from '../services/imagePicker';
 import { getImageFileUrl, uploadSessionImage } from '../services/imagesApi';
 import { validateImageAsset } from '../services/imageValidation';
+import { notifyImageUploaded } from '../services/notifications';
 import type { ImageUploadState } from '../types/imageUpload';
 import type { ApiError } from '../services/apiClient';
 import type { SessionImage } from '../types/domain';
@@ -39,6 +41,7 @@ function formatDate(value: string): string {
 
 export function SessionImagesPanel({ sessionId, images, loading, refreshing, error, refresh, refreshAfterUpload }: Props) {
   const { state: authState, signOut } = useAuth();
+  const isFocused = useIsFocused();
   const [selectedAsset, setSelectedAsset] = useState<ImagePickerAsset | null>(null);
   const [uploadState, setUploadState] = useState<ImageUploadState>(initialUploadState);
   const [pickerBusy, setPickerBusy] = useState(false);
@@ -85,7 +88,14 @@ export function SessionImagesPanel({ sessionId, images, loading, refreshing, err
 
   async function uploadSelectedImage() {
     if (!selectedAsset || !token || !canUpload) return;
-    await workflow.submit(selectedAsset, sessionId, token, signOut);
+    const uploaded = await workflow.submit(selectedAsset, sessionId, token, signOut);
+    if (uploaded) {
+      await notifyImageUploaded({
+        sessionId,
+        imageId: uploaded.id,
+        isViewingSession: isFocused && AppState.currentState === 'active',
+      });
+    }
   }
 
   const selectedValidation = selectedAsset ? validateImageAsset(selectedAsset) : null;
