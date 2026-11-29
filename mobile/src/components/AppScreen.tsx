@@ -24,5 +24,5 @@ export function AppScreen({ children, scroll = true, topInset = false }: AppScre
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, padding: 24, gap: 18 },
+  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 28, gap: 18 },
 });

@@ -6,6 +6,7 @@ import { ApiError } from '../services/apiClient';
 import { useAuth } from '../state/AuthProvider';
 import { getNotificationPermission, requestNotificationPermission } from '../services/notifications';
 import type { NotificationPermissionResult } from '../services/notificationsCore';
+import { ScreenHeading } from '../components/ScreenHeading';
 
 export function ProfileScreen() {
   const { state, signOut } = useAuth();
@@ -61,24 +62,21 @@ export function ProfileScreen() {
   const { user } = state;
 
   return (
-    <AppScreen>
-      <View style={styles.intro}>
-        <Text style={styles.eyebrow}>ACCOUNT</Text>
-        <Text style={styles.title}>Profile</Text>
-        <Text style={styles.subtitle}>Your account information from Classroom Monitor.</Text>
-      </View>
-      <View style={styles.avatar}><Text style={styles.avatarLetters}>{user.fullName.trim().charAt(0).toUpperCase()}</Text></View>
-      <View style={styles.card}>
+    <AppScreen topInset>
+      <ScreenHeading eyebrow="Account" title="Profile" subtitle="Your account and notification preferences." />
+      <View style={styles.profileHero}>
+        <View style={styles.profileTop}>
+          <View style={styles.avatar}><Text style={styles.avatarLetters}>{user.fullName.trim().charAt(0).toUpperCase()}</Text></View>
+          <View style={styles.roleBadge}><View style={styles.roleDot} /><Text style={styles.roleText}>{user.role.replaceAll('_', ' ')}</Text></View>
+        </View>
         <Text style={styles.name}>{user.fullName}</Text>
         <Text style={styles.detail}>{user.email}</Text>
-        <View style={styles.divider} />
-        <Text style={styles.label}>Role</Text>
-        <Text style={styles.value}>{user.role}</Text>
-        <Text style={styles.label}>Institution</Text>
-        <Text style={styles.value}>{user.institutionId ?? 'No institution assigned'}</Text>
+        <View style={styles.profileDivider} />
+        <Text style={styles.profileLabel}>INSTITUTION</Text>
+        <Text selectable style={styles.institution}>{user.institutionId ?? 'No institution assigned'}</Text>
       </View>
       <View style={styles.notificationCard}>
-        <Text style={styles.notificationTitle}>Local notifications</Text>
+        <View style={styles.notificationHeading}><View style={styles.notificationIcon}><Text style={styles.notificationGlyph}>◉</Text></View><View style={styles.notificationCopyGroup}><Text style={styles.notificationTitle}>Local notifications</Text><Text style={styles.notificationLabel}>ON THIS DEVICE</Text></View></View>
         <Text style={styles.notificationCopy}>
           Get an alert when an upload finishes after you leave its session or when an analysis status changes while you are elsewhere. These are on-device notifications; remote push is not configured.
         </Text>
@@ -121,25 +119,30 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  intro: { gap: 8 },
-  eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: colors.ink, fontSize: 29, fontWeight: '800' },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 21 },
-  avatar: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: colors.primarySoft },
-  avatarLetters: { color: colors.primary, fontSize: 24, fontWeight: '800' },
-  card: { gap: 8, padding: 17, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
-  notificationCard: { gap: 9, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
-  notificationTitle: { color: colors.ink, fontSize: 15, fontWeight: '700' },
-  notificationCopy: { color: colors.muted, fontSize: 12, lineHeight: 18 },
-  notificationStatus: { color: colors.ink, fontSize: 12, lineHeight: 18 },
-  notificationFootnote: { color: colors.muted, fontSize: 11, lineHeight: 16 },
-  notificationButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 11, backgroundColor: colors.primary },
-  notificationButtonText: { color: colors.surface, fontSize: 12, fontWeight: '700' },
-  name: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  detail: { color: colors.muted, fontSize: 13 },
-  divider: { height: 1, marginVertical: 6, backgroundColor: colors.border },
-  label: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  value: { color: colors.ink, fontSize: 14, marginBottom: 5 },
+  profileHero: { gap: 8, padding: 18, borderWidth: 1, borderColor: colors.border, borderRadius: 22, backgroundColor: colors.surface, elevation: 2, shadowColor: colors.ink, shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 5 } },
+  profileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  avatar: { width: 62, height: 62, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: colors.primarySoft },
+  avatarLetters: { color: colors.primary, fontSize: 23, fontWeight: '800' },
+  roleBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20, backgroundColor: colors.accentSoft },
+  roleDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
+  roleText: { color: colors.accent, fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  name: { color: colors.ink, fontSize: 18, fontWeight: '800' },
+  detail: { color: colors.muted, fontSize: 12 },
+  profileDivider: { height: 1, marginVertical: 7, backgroundColor: colors.border },
+  profileLabel: { color: colors.muted, fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
+  institution: { color: colors.ink, fontSize: 12, lineHeight: 18 },
+  notificationCard: { gap: 10, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 20, backgroundColor: colors.surface },
+  notificationHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  notificationIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primarySoft },
+  notificationGlyph: { color: colors.primary, fontSize: 15 },
+  notificationCopyGroup: { gap: 2 },
+  notificationTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  notificationLabel: { color: colors.muted, fontSize: 8, fontWeight: '800', letterSpacing: 0.9 },
+  notificationCopy: { color: colors.muted, fontSize: 11, lineHeight: 17 },
+  notificationStatus: { color: colors.ink, fontSize: 11, lineHeight: 17 },
+  notificationFootnote: { color: colors.muted, fontSize: 10, lineHeight: 15 },
+  notificationButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.primary },
+  notificationButtonText: { color: colors.surface, fontSize: 11, fontWeight: '700' },
   signOutButton: {
     minHeight: 50,
     alignItems: 'center',

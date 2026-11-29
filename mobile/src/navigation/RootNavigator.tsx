@@ -13,9 +13,10 @@ function AuthenticatedNavigator() {
   return (
     <Stack.Navigator
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
+        headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: '700' },
+        headerTitleStyle: { fontWeight: '800', fontSize: 15 },
+        headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
       }}
     >

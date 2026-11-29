@@ -1,3 +1,4 @@
+import { Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
@@ -15,15 +16,18 @@ export function AppTabs() {
 
   return (
     <Tab.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.ink,
         headerTitleStyle: { fontWeight: '700' },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-      }}
+        tabBarStyle: { height: 66, paddingTop: 7, paddingBottom: 8, backgroundColor: colors.surface, borderTopColor: colors.border, elevation: 14 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarIconStyle: { marginBottom: 1 },
+        tabBarIcon: ({ color, focused }) => <TabIcon color={color} focused={focused} name={route.name} />,
+      })}
     >
       {tabs.includes('Dashboard') && (
         <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: 'Overview' }} />
@@ -36,4 +40,9 @@ export function AppTabs() {
       )}
     </Tab.Navigator>
   );
+}
+
+function TabIcon({ color, focused, name }: { color: string; focused: boolean; name: string }) {
+  const glyph = name === 'Dashboard' ? '⌂' : name === 'Sessions' ? '▤' : '◉';
+  return <View style={{ width: 29, height: 27, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: focused ? colors.primarySoft : 'transparent' }}><Text style={{ color, fontSize: 17, fontWeight: '700' }}>{glyph}</Text></View>;
 }

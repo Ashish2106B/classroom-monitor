@@ -8,6 +8,7 @@ export type AppTabParamList = {
 
 export type AuthStackParamList = {
   Login: undefined;
+  Registration: undefined;
 };
 
 export type AuthenticatedStackParamList = {
