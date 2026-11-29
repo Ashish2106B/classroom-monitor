@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { useAuth } from '../state/AuthProvider';
-import { useSessionImages } from '../state/useSessionImages';
 import { getApiBaseUrl } from '../services/apiClient';
 import { createImageUploadWorkflow } from '../services/imageUploadWorkflow';
 import { canUploadSessionImages } from '../services/imagePermissions';
@@ -10,9 +9,19 @@ import { imagePicker } from '../services/imagePicker';
 import { getImageFileUrl, uploadSessionImage } from '../services/imagesApi';
 import { validateImageAsset } from '../services/imageValidation';
 import type { ImageUploadState } from '../types/imageUpload';
+import type { ApiError } from '../services/apiClient';
+import type { SessionImage } from '../types/domain';
 import { colors } from '../theme';
 
-type Props = { sessionId: string };
+type Props = {
+  sessionId: string;
+  images: SessionImage[];
+  loading: boolean;
+  refreshing: boolean;
+  error: ApiError | null;
+  refresh: () => Promise<void>;
+  refreshAfterUpload: () => Promise<void>;
+};
 type PickerSource = 'camera' | 'gallery';
 
 const initialUploadState: ImageUploadState = { status: 'selected', message: null, image: null };
@@ -28,9 +37,8 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export function SessionImagesPanel({ sessionId }: Props) {
+export function SessionImagesPanel({ sessionId, images, loading, refreshing, error, refresh, refreshAfterUpload }: Props) {
   const { state: authState, signOut } = useAuth();
-  const { images, loading, refreshing, error, refresh, refreshAfterUpload } = useSessionImages(sessionId);
   const [selectedAsset, setSelectedAsset] = useState<ImagePickerAsset | null>(null);
   const [uploadState, setUploadState] = useState<ImageUploadState>(initialUploadState);
   const [pickerBusy, setPickerBusy] = useState(false);

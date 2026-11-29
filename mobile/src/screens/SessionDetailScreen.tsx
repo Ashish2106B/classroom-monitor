@@ -4,6 +4,8 @@ import { AppScreen } from '../components/AppScreen';
 import { colors } from '../theme';
 import { useSessionDetail } from '../state/useSessionDetail';
 import { SessionImagesPanel } from '../components/SessionImagesPanel';
+import { SessionAnalysisPanel } from '../components/SessionAnalysisPanel';
+import { useSessionImages } from '../state/useSessionImages';
 import type { AuthenticatedStackParamList } from '../types/navigation';
 import type { TrainingSession } from '../types/domain';
 
@@ -21,6 +23,7 @@ function statusLabel(status: TrainingSession['status']): string {
 
 export function SessionDetailScreen({ route }: Props) {
   const { session, source, cachedAt, loading, refreshing, error, notFound, refresh } = useSessionDetail(route.params.sessionId);
+  const sessionImages = useSessionImages(route.params.sessionId, Boolean(session));
 
   if (loading && !session) {
     return (
@@ -103,7 +106,16 @@ export function SessionDetailScreen({ route }: Props) {
         <DetailField label="Classroom ID" value={session.classroomId} selectable />
         <DetailField label="Session ID" value={session.id} selectable />
       </View>
-      <SessionImagesPanel sessionId={session.id} />
+      <SessionImagesPanel
+        sessionId={session.id}
+        images={sessionImages.images}
+        loading={sessionImages.loading}
+        refreshing={sessionImages.refreshing}
+        error={sessionImages.error}
+        refresh={sessionImages.refresh}
+        refreshAfterUpload={sessionImages.refreshAfterUpload}
+      />
+      <SessionAnalysisPanel sessionId={session.id} imagesCount={sessionImages.images.length} />
       {refreshing && <Text style={styles.refreshingText}>Refreshing session details…</Text>}
     </AppScreen>
   );

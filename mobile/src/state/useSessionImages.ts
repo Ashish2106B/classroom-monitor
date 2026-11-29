@@ -13,7 +13,7 @@ type SessionImagesState = {
 
 const initialState: SessionImagesState = { images: [], loading: true, refreshing: false, error: null };
 
-export function useSessionImages(sessionId: string) {
+export function useSessionImages(sessionId: string, enabled = true) {
   const { state: authState, signOut } = useAuth();
   const [state, setState] = useState(initialState);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -48,10 +48,10 @@ export function useSessionImages(sessionId: string) {
 
   useEffect(() => {
     active.current = true;
-    if (!token) return () => { active.current = false; };
+    if (!token || !enabled) return () => { active.current = false; };
     void refresh();
     return () => { active.current = false; };
-  }, [refresh, token]);
+  }, [enabled, refresh, token]);
 
   const refreshAfterUpload = useCallback(async () => {
     // If the initial list request overlaps with upload, wait for it and issue a
